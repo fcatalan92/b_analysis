@@ -99,10 +99,10 @@ def get_labeled_dfs(infile_names):
 
     # load dataframes from input files
     df_tot = pd.concat([read_parquet_in_batches(parquet) for parquet in infile_names])
-    df_mc_prd_bkg = df_tot.query("fFlagMcMatchRec == 8")
+    #df_mc_prd_bkg = df_tot.query("fFlagMcMatchRec == 16")
     df_mc_sig = df_tot.query("fFlagMcMatchRec == -1 or fFlagMcMatchRec == 1")
 
-    return df_mc_prd_bkg, df_mc_sig
+    return df_tot, df_mc_sig
 
 
 # TODO add possibility to import FONLL graph with different binning
@@ -505,8 +505,7 @@ def scan(config):
                                          config["inputs"]["zorro"]["tvx_cross_section"])
 
     frag_frac = config["inputs"]["fonll"]["frag_frac"]
-    if channel == "B0ToDPi":
-        br = config["channel"]["br"]["b0_todminuspi"] * config["channel"]["br"]["dplus_tokpipi"]
+    br = config["channel"]["br"]["b_todpi"] * config["channel"]["br"]["d_decay"]
     # Get expected signal divided by Delta pT and (Acc x eff)
     # then we only have to multiply by Delta pT and (Acc x eff) to get the expected signal for each BDT score cut
     exp_sig_over_deltapt_over_acceff_tuple = get_expected_signal_over_deltapt_over_acceff(
@@ -515,6 +514,7 @@ def scan(config):
         br,
         int_lumi)
 
+    #FIXME selection on MC flag for corr. bkg removed
     df_mc_prd_bkg, df_mc_sig = get_labeled_dfs(config["inputs"]["mc"]["file_names"])
 
     # Retrieve the histogram conatining acceptance times efficiency of preselections
@@ -583,10 +583,13 @@ def scan(config):
                 dfs_prd_bkg_orig_pt, fracs_pt = [], []
                 den_norm = len(df_mc_sig_pt_sel) * config["fit_bkg"]["signal_br"]["pdg"] / config["fit_bkg"]["signal_br"]["sim"]
                 for bkg in correlated_bkgs:
-                    dfs_prd_bkg_pt = df_for_template_bkg.query("fFlagMcMatchRec == 8 "
-                        f"and fPdgCodeBeautyMother == {bkg['beauty_id']} and "
-                        f"fPdgCodeCharmMother == {bkg['charm_id']}"
-                    )
+                    if channel != "BsToDsPi" or bkg["charm_id"] is not None:
+                        dfs_prd_bkg_pt = df_for_template_bkg.query("fFlagMcMatchRec == 16 and "
+                                                                  f"fPdgCodeBeautyMother == {bkg['beauty_id']} and "
+                                                                  f"fPdgCodeCharmMother == {bkg['charm_id']}"
+                        )
+                    else:
+                        dfs_prd_bkg_pt = df_for_template_bkg.query(f"abs(fFlagMcMatchRec) == 4")
                     dfs_prd_bkg_orig_pt.append(dfs_prd_bkg_pt)
                     # store all fractions to fix it later in the fit
                     fracs_pt.append(len(dfs_prd_bkg_pt) * bkg["br_pdg"] / bkg["br_sim"] / den_norm)
@@ -596,8 +599,17 @@ def scan(config):
 
                 # dfs for weighted average
                 dfs_prd_bkg_sampled = []
-                for frac, df_bkg in zip(fracs_pt_norm, dfs_prd_bkg_orig_pt):
-                    dfs_prd_bkg_sampled.append(df_bkg.sample(frac=frac))
+                lengths = [len(df_bkg) for df_bkg in dfs_prd_bkg_orig_pt]
+                min_positive_lenght = min([l for l in lengths if l > 0])
+                sample_fracs = [frac * min_positive_lenght / length / max(fracs_pt_norm) for frac, length in zip(fracs_pt_norm, lengths) if length > 0]
+                for frac, length, df_bkg in zip(fracs_pt_norm, lengths, dfs_prd_bkg_orig_pt):
+                    if length > 0:
+                        sample_frac = frac * min_positive_lenght / length / max(fracs_pt_norm) / max(sample_fracs)
+                        if sample_frac == 1.:
+                            dfs_prd_bkg_sampled.append(df_bkg)
+                        else:
+                            dfs_prd_bkg_sampled.append(
+                                df_bkg.sample(frac=sample_frac, random_state=42))
 
                 df_for_template_bkg_sampled = pd.concat(dfs_prd_bkg_sampled)
             else:

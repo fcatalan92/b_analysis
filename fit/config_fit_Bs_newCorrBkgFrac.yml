@@ -1,0 +1,114 @@
+particle: "Bs"
+
+inputs:
+  data: [
+        /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC23_pass4_LHC24_pass1_BsToDsPi_pT_0_2_ModelApplied.parquet.gzip,
+        /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC23_pass4_LHC24_pass1_BsToDsPi_pT_2_6_ModelApplied.parquet.gzip,
+        /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC23_pass4_LHC24_pass1_BsToDsPi_pT_6_14_ModelApplied.parquet.gzip,
+        /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC23_pass4_LHC24_pass1_BsToDsPi_pT_14_100_ModelApplied.parquet.gzip
+        ]
+  mc: [
+      /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_0_2_ModelApplied.parquet.gzip,
+      /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_2_6_ModelApplied.parquet.gzip,
+      /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_6_14_ModelApplied.parquet.gzip,
+      /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_14_100_ModelApplied.parquet.gzip
+      ]
+  dummy_corr_bkg: "simulations/b_to_dka/dummy_for_template_with_pt_cuts_Bs.parquet"
+
+cutset_file_name: 'config/cutset.yaml'
+
+zfit_n_cpus:
+  intra: 8
+  inter: 8
+
+fit_configs:
+  reference_file_for_fix_sigma_mean: null
+  shift_bkg_templ: -0.02        # numerical value or null
+  frac_dummy_to_sgn: 0.0755     # 0.225e-3/2.98e-3, for Bs -> Ds K
+  pt_int:
+    activate: true
+    signal_funcs: ["gaussian"]
+    bkg_funcs: ["expo"]
+    mass_limits: [5.00, 5.75]
+    use_bkg_templ: true
+    bkg_templ_opt: 0 # 0 -> all separated, 1 -> weighted average
+    fix_correlated_bkg_to_signal: true
+  # below one per pT bin
+  signal_funcs: [["gaussian"], ["gaussian"], ["gaussian"], ["gaussian"], ["gaussian"], ["gaussian"]]
+  bkg_funcs: [["expo"], ["expo"], ["expo"], ["expo"], ["expo"], ["expo"]]
+  mass_limits: [[5.00, 5.75], [5.00, 5.75], [5.00, 5.75], [5.00, 5.75], [5.00, 5.75], [5.00, 5.75]]
+  use_bkg_templ: [true, true, true, true, true, true]
+  bkg_templ_opt: [0, 0, 0, 0, 0, 0] # 0 -> all separated, 1 -> weighted average
+  correlated_bkgs:
+    - name: '$\mathrm{B^0 \rightarrow D_s^+\pi^- \rightarrow K^{+}K^{-}\pi^{+}\pi^{-}}$'
+      beauty_id: 511
+      charm_id: null
+      prong_tot_id: null
+      br_pdg: 4.4863e-7 # 2.03e-5 * 2.21e-2
+      br_sim: 0.104761905 # 0.2 * 0.52380952381
+    
+    - name: '$\mathrm{B_s^0 \rightarrow D_s^-\rho^+ \rightarrow D_s^-\pi^+\{\pi^0,\gamma\}}$'
+      beauty_id: 531
+      charm_id: 431
+      prong_tot_id: null
+      br_pdg: 32.572e-5 # 6.8e-3 * (2.21e-2 + 2.58e-2)
+      br_sim: 0.1 # 0.1 * 1
+
+    - name: '$\mathrm{B_s^0 \rightarrow D_s^{*-}\pi^+ \rightarrow D_s^-\pi^+\{\pi^0,\gamma\}}$'
+      beauty_id: 531
+      charm_id: 864
+      prong_tot_id: null
+      br_pdg: 9.101e-5 # 1.9e-3 * (2.21e-2 + 2.58e-2)
+      br_sim: 0.1 # 0.1 * 1
+
+    - name: '$\mathrm{B^0 \rightarrow D^{-}\{\pi^+,\rho^+\} \rightarrow K^{-}K^{+}\pi^{-}\pi^{+}\{\}}$'
+      beauty_id: 511
+      charm_id: 411
+      prong_tot_id: 1064
+      br_pdg: 2.71959e-5 # (2.51e-3 + 7.6e-3) * 2.69e-3
+      br_sim: 0.213151927 # (0.4 + 0.1) * 0.426303855
+
+    - name: '$\mathrm{B^0 \rightarrow D^{-}\{\pi^+,\rho^+\} \rightarrow \pi^{-}K^{+}\pi^{-}\pi^{+}\{\}}$'
+      beauty_id: 511
+      charm_id: 411
+      prong_tot_id: 954
+      br_pdg: 94.8318e-5 # (2.51e-3 + 7.6e-3) * 9.38e-2
+      br_sim: 0.242630385 # (0.4 + 0.1) * 0.485260771
+
+    #- name: '$\mathrm{B^0 \rightarrow D^{*-}\pi^+ \rightarrow D^-\pi^+\{\pi^0, \gamma\} \rightarrow K^{-}K^{+}\pi^{-}\pi^{+}\{\}}$'
+    #  beauty_id: 511
+    #  charm_id: 824
+    #  prong_tot_id: 1064
+    #  br_pdg: 2.3111942e-06 # 2.66e-3 * (30.7e-2 + 1.6e-2) * 2.69e-3
+    #  br_sim: 0.041308844 # 0.3 * (30.7e-2 + 1.6e-2) * 0.426303855
+
+    # - name: '$\mathrm{B^0 \rightarrow D^{*-}\pi^+ \rightarrow D^-\pi^+\{\pi^0, \gamma\} \pi^{-}K^{+}\pi^{-}\pi^{+}\{\}}$'
+    #   beauty_id: 511
+    #   charm_id: 824
+    #   prong_tot_id: 954
+    #   br_pdg: 8.0591084e-05 # 2.66e-3 * (30.7e-2 + 1.6e-2) * 9.38e-2
+    #   br_sim: 0.047021769 # 0.3 * (30.7e-2 + 1.6e-2) * 0.485260771
+
+    - name: '$\mathrm{\Lambda_b^0 \rightarrow \Lambda_c^+\pi^- \rightarrow pK^-\pi^+\pi^-}$'
+      beauty_id: 5122
+      charm_id: 4122
+      prong_tot_id: null
+      br_pdg: 78.e-5 # (4.9e-3 + 7.6e-3) * 6.24e-2
+      br_sim: 0.719167473 # 0.85 * 0.84607938
+
+  signal_br:
+    pdg: 6.5858e-5 # 2.98e-3 * 2.21e-2
+    sim: 0.419047619 # 0.8 * 0.52380952381
+  fix_correlated_bkg_to_signal: [true, true, true, true, true, true]
+  fix_mean: false # bool or list of bool
+  fix_sigma: false # bool or list of bool
+
+plot_style:
+  pt_int:
+    n_bins: 75
+  n_bins: [75, 75, 75, 75, 75, 75]
+
+outputs:
+  directory: "/home/fcatalan/Desktop/Analyses/Bs_Run3/local_workflow_output/check_creator_fix/LHC23_pass4_LHC24_pass1_merged/ml_sel/fit_pt2_12_opt_TEST"
+  suffix: ""
+

@@ -2,11 +2,11 @@
 
 """
 import argparse
+import os.path
 import ROOT
 import sys
 sys.path.append("../../utils")
 from style_formatter import root_colors_from_matplotlib_colormap
-ci = ROOT.TColor.GetFreeColorIndex()
 
 def set_data_style(hist, isnorm=False):
     """
@@ -23,12 +23,12 @@ def set_data_style(hist, isnorm=False):
     if isnorm:
         hist.GetYaxis().SetTitle(
             f"Normalised counts per {hist.GetBinWidth(1)*1000:.0f} MeV/#it{{c}}^{{2}}")
-        hist.GetYaxis().SetRangeUser(0., hist.GetMaximum() * 1.2)
+        hist.GetYaxis().SetRangeUser(0., hist.GetMaximum() * 1.12)
         hist.SetMarkerSize(1.6)
     else:
         hist.GetYaxis().SetTitle(f"Counts per {hist.GetBinWidth(1)*1000:.0f} MeV/#it{{c}}^{{2}}")
-        hist.GetYaxis().SetRangeUser(0.1, hist.GetMaximum() * 1.2)
-    hist.GetXaxis().SetTitle("#it{M}(D^{#mp}#pi^{#pm}) (GeV/#it{c}^{2})")
+        hist.GetYaxis().SetRangeUser(0.1, hist.GetMaximum() * 1.12)
+    hist.GetXaxis().SetTitle("#it{M}(D_{s}^{#mp}#pi^{#pm}) (GeV/#it{c}^{2})")
 
     hist.GetXaxis().SetTitleSize(0.045)
     hist.GetXaxis().SetNdivisions(508)
@@ -39,7 +39,7 @@ def set_data_style(hist, isnorm=False):
     hist.GetYaxis().SetLabelSize(0.045)
     hist.GetYaxis().SetDecimals()
     hist.GetYaxis().SetMaxDigits(3)
-    hist.GetXaxis().SetRangeUser(4.9, 5.66)
+    hist.GetXaxis().SetRangeUser(5.0, 5.75)
 
 
 def get_function_fromhist(hist, func_type="totfunc", norm_fact = 1., colors=None):
@@ -68,7 +68,8 @@ def get_function_fromhist(hist, func_type="totfunc", norm_fact = 1., colors=None
             2: 7,
             3: 1,
             4: 4,
-            5: 2
+            5: 2,
+            6: 8
         }
         i_bkg = int(func_type.split("_")[-1])
         spline.SetLineColor(colors[colors_map[i_bkg]*2 + 1])
@@ -109,14 +110,14 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
     hist_mass_norm.Scale(norm)
     set_data_style(hist_mass_norm, True)
     hist_signal = infile.Get(f"signal_0_{pt_suffix}")
-    hist_signal_norm = hist_signal.Clone("hist_signal")
-    hist_bkg = infile.Get(f"bkg_6_{pt_suffix}")
+    hist_bkg = infile.Get(f"bkg_7_{pt_suffix}")
     hist_bkg_corr_0 = infile.Get(f"bkg_0_{pt_suffix}")
     hist_bkg_corr_1 = infile.Get(f"bkg_1_{pt_suffix}")
     hist_bkg_corr_2 = infile.Get(f"bkg_2_{pt_suffix}")
     hist_bkg_corr_3 = infile.Get(f"bkg_3_{pt_suffix}")
     hist_bkg_corr_4 = infile.Get(f"bkg_4_{pt_suffix}")
     hist_bkg_corr_5 = infile.Get(f"bkg_5_{pt_suffix}")
+    hist_bkg_corr_6 = infile.Get(f"bkg_6_{pt_suffix}")
     func_bkg = get_function_fromhist(hist_bkg, "bkg")
     func_bkg_corr_0 = get_function_fromhist(hist_bkg_corr_0, "bkg_corr_0", 1., colors)
     func_bkg_corr_1 = get_function_fromhist(hist_bkg_corr_1, "bkg_corr_1", 1., colors)
@@ -124,6 +125,7 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
     func_bkg_corr_3 = get_function_fromhist(hist_bkg_corr_3, "bkg_corr_3", 1., colors)
     func_bkg_corr_4 = get_function_fromhist(hist_bkg_corr_4, "bkg_corr_4", 1., colors)
     func_bkg_corr_5 = get_function_fromhist(hist_bkg_corr_5, "bkg_corr_5", 1., colors)
+    func_bkg_corr_6 = get_function_fromhist(hist_bkg_corr_6, "bkg_corr_6", 1., colors)
     if version == "2":
         corr_bkg_stack = ROOT.THStack("corr_bkg_stack", "")
         corr_bkg_stack.Add(hist_bkg_corr_1)
@@ -132,6 +134,7 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
         corr_bkg_stack.Add(hist_bkg_corr_0)
         corr_bkg_stack.Add(hist_bkg_corr_4)
         corr_bkg_stack.Add(hist_bkg_corr_5)
+        corr_bkg_stack.Add(hist_bkg_corr_6)
     if version == "3":
         corr_bkg_stack = ROOT.THStack("corr_bkg_stack", "")
         corr_bkg_stack.Add(hist_bkg)
@@ -141,6 +144,7 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
         corr_bkg_stack.Add(hist_bkg_corr_0)
         corr_bkg_stack.Add(hist_bkg_corr_4)
         corr_bkg_stack.Add(hist_bkg_corr_5)
+        corr_bkg_stack.Add(hist_bkg_corr_6)
 
     func_signal = get_function_fromhist(hist_signal, "signal")
     func_totfunc = get_function_fromhist(infile.Get(f"total_func_{pt_suffix}"), "totfunc")
@@ -157,28 +161,28 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
     lat_small.SetTextColor(ROOT.kBlack)
     lat_small.SetTextSize(0.04)
 
-    leg = ROOT.TLegend(0.62, 0.5, 0.92, 0.7)
+    leg = ROOT.TLegend(0.62, 0.48, 0.92, 0.7)
     leg.SetTextSize(0.03)
     leg.SetBorderSize(0)
     leg.SetFillStyle(0)
     leg.AddEntry(hist_mass, "Data", "p")
-    leg.AddEntry(hist_signal, "#splitline{#lower[0.05]{B^{0}#rightarrow D^{#minus}#pi^{#plus}}}{#lower[-0.05]{and charge conj.}}", "f")
+    leg.AddEntry(hist_signal, "#splitline{B_{s}^{0}#rightarrow D_{s}^{#minus}#pi^{#plus}}{#lower[-0.2]{and charge conj.}}", "f")
     leg.AddEntry(func_bkg, "Comb. background", "l")
     leg.AddEntry(func_totfunc, "Total fit function", "l")
 
-    leg2 = ROOT.TLegend(0.62, 0.5, 0.92, 0.7)
+    leg2 = ROOT.TLegend(0.62, 0.48, 0.92, 0.7)
     leg2.SetTextSize(0.03)
     leg2.SetBorderSize(0)
     leg2.SetFillStyle(0)
     leg2.AddEntry(hist_mass, "Data", "p")
-    leg2.AddEntry(func_signal, "#splitline{#lower[0.05]{B^{0}#rightarrow D^{#minus}#pi^{#plus}#rightarrow#pi^{#minus}K^{#plus}#pi^{#minus}#pi^{#plus}}}{#lower[-0.05]{and charge conj.}}", "f")
+    leg2.AddEntry(func_signal, "#splitline{B_{s}^{0}#rightarrow D_{s}^{#minus}#pi^{#plus}#rightarrow#pi^{#minus}K^{#plus}#pi^{#minus}#pi^{#plus}}{#lower[-0.2]{and charge conj.}}", "f")
     leg2.AddEntry(func_bkg, "Comb. background", "l")
     leg2.AddEntry(func_totfunc, "Total fit function", "l")
 
     if pt_min is None and pt_max is None:
-        leg_corr = ROOT.TLegend(0.14, 0.3, 0.35, 0.55)
+        leg_corr = ROOT.TLegend(0.14, 0.14, 0.35, 0.41)
     elif pt_min==2 and pt_max==4:
-        leg_corr = ROOT.TLegend(0.14, 0.2, 0.35, 0.45)
+        leg_corr = ROOT.TLegend(0.14, 0.15, 0.35, 0.43)
     elif pt_min==10 and pt_max==14:
         leg_corr = ROOT.TLegend(0.14, 0.23, 0.35, 0.48)
     elif pt_min==14 and pt_max==24:
@@ -186,20 +190,14 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
     leg_corr.SetTextSize(0.03)
     leg_corr.SetBorderSize(0)
     leg_corr.SetFillStyle(0)
-    if version == 1:
-        leg_corr.AddEntry(func_bkg_corr_5, "B^{0}#rightarrow D^{#minus}K^{+}", "l")
-        leg_corr.AddEntry(func_bkg_corr_1, "B^{0}#rightarrow D^{*#minus}#pi^{+}#rightarrow D^{0}#pi^{#minus}#pi^{+}", "l")
-        leg_corr.AddEntry(func_bkg_corr_2, "B_{s}^{0}#rightarrow D_{s}^{#minus}#pi^{+}#rightarrow K^{+}K^{#minus}#pi^{+}#pi^{+}", "l")
-        leg_corr.AddEntry(func_bkg_corr_3, "#Lambda_{b}^{0}#rightarrow #kern[-0.5]{#Lambda_{c}^{+}}#pi^{#minus}#rightarrow pK^{#minus}#pi^{+}#pi^{#minus}", "l")
-        leg_corr.AddEntry(func_bkg_corr_0, "B^{0}#rightarrow D^{*#minus}#pi^{+}#rightarrow D^{#minus}#pi^{+}{#pi^{0},#gamma}", "l")
-        leg_corr.AddEntry(func_bkg_corr_4, "B^{0}#rightarrow D^{#minus}#rho^{+}#rightarrow D^{#minus}#pi^{+}{#pi^{0},#gamma}", "l")
-    else:
-        leg_corr.AddEntry(hist_bkg_corr_5, "B^{0}#rightarrow D^{#minus}K^{+}", "f")
-        leg_corr.AddEntry(hist_bkg_corr_1, "B^{0}#rightarrow D^{*#minus}#pi^{+}#rightarrow D^{0}#pi^{#minus}#pi^{+}", "f")
-        leg_corr.AddEntry(hist_bkg_corr_2, "B_{s}^{0}#rightarrow D_{s}^{#minus}#pi^{+}#rightarrow K^{+}K^{#minus}#pi^{+}#pi^{+}", "f")
-        leg_corr.AddEntry(hist_bkg_corr_3, "#Lambda_{b}^{0}#rightarrow #kern[-0.5]{#Lambda_{c}^{+}}#pi^{#minus}#rightarrow pK^{#minus}#pi^{+}#pi^{#minus}", "f")
-        leg_corr.AddEntry(hist_bkg_corr_0, "B^{0}#rightarrow D^{*#minus}#pi^{+}#rightarrow D^{#minus}#pi^{+}{#pi^{0},#gamma}", "f")
-        leg_corr.AddEntry(hist_bkg_corr_4, "B^{0}#rightarrow D^{#minus}#rho^{+}#rightarrow D^{#minus}#pi^{+}{#pi^{0},#gamma}", "f")
+    leg_draw_option = "l" if version == 1 else "lf"
+    leg_corr.AddEntry(func_bkg_corr_2, "B_{s}^{0}#rightarrow D_{s}^{*#minus}#pi^{#plus}#rightarrow D_{s}^{#minus}#pi^{#plus}{#pi^{0},#gamma}", leg_draw_option)
+    leg_corr.AddEntry(func_bkg_corr_1, "B_{s}^{0}#rightarrow D_{s}^{#minus}#rho^{#plus}#rightarrow D_{s}^{#minus}#pi^{#plus}{#pi^{0},#gamma}", leg_draw_option)
+    leg_corr.AddEntry(func_bkg_corr_6, "B_{s}^{0}#rightarrow D_{s}^{#mp}K^{#pm}", leg_draw_option)
+    leg_corr.AddEntry(func_bkg_corr_0, "B^{0}#rightarrow D_{s}^{#plus}#pi^{#minus}", leg_draw_option)
+    leg_corr.AddEntry(func_bkg_corr_3, "B^{0}#rightarrow D^{#minus}#pi^{#plus}#rightarrow K^{#minus}K^{#plus}#pi^{#minus}#pi^{#plus}", leg_draw_option)
+    leg_corr.AddEntry(func_bkg_corr_4, "B^{0}#rightarrow D^{#minus}#pi^{#plus}#rightarrow #kern[-0.5]{#pi^{#minus}}K^{#plus}#pi^{#minus}#pi^{#plus}", leg_draw_option)
+    leg_corr.AddEntry(func_bkg_corr_5, "#Lambda_{b}^{0}#rightarrow #kern[-0.5]{#Lambda_{c}^{#plus}}#pi^{#minus}#rightarrow pK^{#minus}#pi^{#plus}#pi^{#minus}", leg_draw_option)
 
     canv_masses = ROOT.TCanvas("canv_masses", "", 500, 500)
     hist_mass.DrawCopy()
@@ -211,6 +209,7 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
         func_bkg_corr_3.Draw("lsame")
         func_bkg_corr_4.Draw("lsame")
         func_bkg_corr_5.Draw("lsame")
+        func_bkg_corr_6.Draw("lsame")
         func_totfunc.Draw("lsame")
         hist_signal.DrawCopy("histsame")
         func_signal.Draw("lsame")
@@ -249,7 +248,8 @@ def plot(infile_name, colors, version, pt_min=None, pt_max=None):
 
     canv_masses.RedrawAxis()
 
-    canv_masses.SaveAs(f"B0_mass_{pt_suffix}.pdf")
+    input_path = os.path.dirname(infile_name)
+    canv_masses.SaveAs(f"{input_path}/Bs_mass_pT2_12.pdf")
 
 
 if __name__ == "__main__":

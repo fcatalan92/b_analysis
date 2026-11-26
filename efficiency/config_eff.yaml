@@ -1,15 +1,19 @@
-particle: 'B0'
+particle: 'Bs'
 
-reco_file_names: ['ML/Application/pt2_6/MC_pT_2_6_ModelApplied.parquet.gzip',
-            'ML/Application/pt6_100/MC_pT_6_100_ModelApplied.parquet.gzip'] # List of parquet files with the ML score
+reco_file_names: [
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_0_2_ModelApplied.parquet.gzip,
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_2_6_ModelApplied.parquet.gzip,
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_6_14_ModelApplied.parquet.gzip,
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/07_08_25_check_creator_fix/LHC24i_3_4_BsToDsPi_pT_14_100_ModelApplied.parquet.gzip
+      ] # List of parquet files with the ML score
 
 gen:
-  file_names: ['derived_data_analysis/AnalysisResultsTask_LHC23c1_TrackTunerPtSmear1p5.root']
-  sparse_name: 'hf-task-b0-reduced/hPtYGenSig'
-  sparse_name_acc: 'hf-task-b0-reduced/hPtYWithProngsInAccepanceGenSig'
+  file_names: ['~/Desktop/Analyses/Bs_Run3/local_workflow_output/check_creator_fix/LHC24i_3_4_merged/trigger_sel/AnalysisResults.root']
+  sparse_name: 'hf-task-bs-reduced/hPtYGenSig'
+  sparse_name_acc: 'hf-task-bs-reduced/hPtYWithProngsInAccepanceGenSig'
   pt_axis: 0
 
 cutset_file_name: 'config/cutset.yaml'
-eff_frac: 0.2
+eff_frac: 1.
 
-output_file_name: 'efficiency/default/efficiency_i3_i4_from_bdt_test.root'
+output_file_name: '~/Desktop/Analyses/Bs_Run3/local_workflow_output/check_creator_fix/LHC24i_3_4_merged/ml_sel/efficiency.root'

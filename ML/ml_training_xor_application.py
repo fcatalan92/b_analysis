@@ -550,7 +550,8 @@ class MlApplication(MlCommon):
                     hdl_data_check_decay = TreeHandler(
                         file_name=infile_name, tree_name=self.tree_name_check_decay, folder_name=self.folder_name
                     )
-                    cols_to_merge = ["fPdgCodeBeautyMother", "fPdgCodeCharmMother"]
+                    cols_to_merge = ["fPdgCodeBeautyMother", "fPdgCodeCharmMother", "fPdgCodeProng0",
+                                     "fPdgCodeProng1", "fPdgCodeProng2", "fPdgCodeProng3"]
                     hdl_data.set_data_frame(pd.concat(
                         [hdl_data.get_data_frame(), hdl_data_check_decay.get_data_frame()[cols_to_merge]],
                         axis=1

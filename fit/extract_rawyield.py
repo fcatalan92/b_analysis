@@ -108,22 +108,26 @@ def fit(config_file): # pylint: disable=too-many-locals,too-many-statements, too
     decay_channel = ""
     particle_name = ""
     flag_mc_match_rec = -999
+    label_BtoDK = ""
 
     if particle == "Bplus":
         pdg_id = 521
         decay_channel = r"\overline{D}^{0} \pi^{\plus}"
         particle_name = "B^{+}"
         flag_mc_match_rec = 4 # prd = partly reco decays
+        label_BtoDK = r"$\mathrm{B^{+} \rightarrow \overline{D}^{0} K^{\plus}}$"
     if particle == "B0":
         pdg_id = 511
         decay_channel = r"D^{-} \pi^{\plus}"
         particle_name = "B^{0}"
         flag_mc_match_rec = 8 # prd = partly reco decays
+        label_BtoDK = r"$\mathrm{B^{0} \rightarrow D^{-} K^{\plus}}$"
     if particle == "Bs":
-        pdgId = 531
+        pdg_id = 531
         decay_channel = r"D_{s}^{-} \pi^{\plus}"
-        particleName = "B_{s}^{0}"
-        fFlagMcMatchRec = 16 # prd = partly reco decays
+        particle_name = "B_{s}^{0}"
+        flag_mc_match_rec = 64 # prd = partly reco decays
+        label_BtoDK = r"$\mathrm{B_{s}^{0} \rightarrow D_{s}^{\mp} K^{\pm}}$"
 
     pt_mins = cut_set["pt"]["mins"]
     pt_maxs = cut_set["pt"]["maxs"]
@@ -165,43 +169,51 @@ def fit(config_file): # pylint: disable=too-many-locals,too-many-statements, too
     for file in cfg["inputs"]["mc"]:
         df_mc = pd.concat([df_mc, pd.read_parquet(file)])
     df_mc.query(selection_string, inplace=True)
-    df_mc_sig = df_mc.query("fFlagMcMatchRec == -1 or fFlagMcMatchRec == 1")
+    df_mc['fPdgCodeProngs'] = abs(df_mc["fPdgCodeProng0"]) + abs(df_mc["fPdgCodeProng1"]) + abs(df_mc["fPdgCodeProng2"]) + abs(df_mc["fPdgCodeProng3"])
+    df_mc_sig = df_mc.query("abs(fFlagMcMatchRec) == 1")
 
     dfs_prd_bkg, dfs_prd_bkg_orig, fracs_ptint = [], [], []
     correlated_bkgs = cfg["fit_configs"]["correlated_bkgs"]
     den_norm = len(df_mc_sig) * cfg["fit_configs"]["signal_br"]["pdg"] / cfg["fit_configs"]["signal_br"]["sim"]
-    for bkg in correlated_bkgs:
-        df_prd_bkg = df_mc.query(f"fFlagMcMatchRec == {flag_mc_match_rec} and "
-                                 f"fPdgCodeBeautyMother == {bkg['beauty_id']} and "
-                                 f"fPdgCodeCharmMother == {bkg['charm_id']}")
+    if cfg["fit_configs"]["pt_int"]["use_bkg_templ"]:    
+        for bkg in correlated_bkgs:
+            if particle != "Bs" or bkg["charm_id"] is not None:
+                df_prd_bkg = df_mc.query(f"fFlagMcMatchRec == {flag_mc_match_rec} and "
+                                         f"fPdgCodeBeautyMother == {bkg['beauty_id']} and "
+                                         f"fPdgCodeCharmMother == {bkg['charm_id']}")
+            else:
+                df_prd_bkg = df_mc.query("abs(fFlagMcMatchRec) == 4")
+            if bkg["prong_tot_id"] is not None:
+                df_prd_bkg = df_prd_bkg.query(f"fPdgCodeProngs == {bkg['prong_tot_id']}")
+            if cfg["fit_configs"]["shift_bkg_templ"]:
+                df_prd_bkg["fM"] = df_prd_bkg["fM"] + cfg["fit_configs"]["shift_bkg_templ"]
+            dfs_prd_bkg_orig.append(df_prd_bkg)
+            fracs_ptint.append(len(df_prd_bkg) * bkg["br_pdg"] / bkg["br_sim"] / den_norm)
+        sum_fracs = sum(fracs_ptint)
+        fracs_ptint_norm = [frac / sum_fracs for frac in fracs_ptint]
+
+        dfs_prd_bkg_sampled = []
+        if cfg["fit_configs"]["pt_int"]["bkg_templ_opt"] == 1:
+            lengths = [len(df_bkg) for df_bkg in dfs_prd_bkg_orig]
+            min_positive_lenght = min([l for l in lengths if l > 0])
+            sample_fracs = [frac * min_positive_lenght / length / max(fracs_ptint_norm) for frac, length in zip(fracs_ptint_norm, lengths) if length > 0]
+            for frac, length, df_bkg in zip(fracs_ptint_norm, lengths, dfs_prd_bkg_orig):
+                if length > 0:
+                    sample_frac = frac * min_positive_lenght / length / max(fracs_ptint_norm) / max(sample_fracs)
+                    if sample_frac == 1.:
+                        dfs_prd_bkg_sampled.append(df_bkg)
+                    else:
+                        dfs_prd_bkg_sampled.append(
+                            df_bkg.sample(frac=sample_frac, random_state=42))
+
+            dfs_prd_bkg.append(pd.concat(dfs_prd_bkg_sampled))
+        else:
+            dfs_prd_bkg = dfs_prd_bkg_orig
+
+    if cfg["inputs"]["dummy_corr_bkg"] is not None:
+        df_mc_dummy_dka = pd.read_parquet(cfg["inputs"]["dummy_corr_bkg"])
         if cfg["fit_configs"]["shift_bkg_templ"]:
-            df_prd_bkg["fM"] = df_prd_bkg["fM"] + cfg["fit_configs"]["shift_bkg_templ"]
-        dfs_prd_bkg_orig.append(df_prd_bkg)
-        fracs_ptint.append(len(df_prd_bkg) * bkg["br_pdg"] / bkg["br_sim"] / den_norm)
-    sum_fracs = sum(fracs_ptint)
-    fracs_ptint_norm = [frac / sum_fracs for frac in fracs_ptint]
-
-    dfs_prd_bkg_sampled = []
-    if cfg["fit_configs"]["pt_int"]["bkg_templ_opt"] == 1:
-        lengths = [len(df_bkg) for df_bkg in dfs_prd_bkg_orig]
-        min_positive_lenght = min([l for l in lengths if l > 0])
-        sample_fracs = [frac * min_positive_lenght / length / max(fracs_ptint_norm) for frac, length in zip(fracs_ptint_norm, lengths) if length > 0]
-        for frac, length, df_bkg in zip(fracs_ptint_norm, lengths, dfs_prd_bkg_orig):
-            if length > 0:
-                sample_frac = frac * min_positive_lenght / length / max(fracs_ptint_norm) / max(sample_fracs)
-                if sample_frac == 1.:
-                    dfs_prd_bkg_sampled.append(df_bkg)
-                else:
-                    dfs_prd_bkg_sampled.append(
-                        df_bkg.sample(frac=sample_frac, random_state=42))
-
-        dfs_prd_bkg.append(pd.concat(dfs_prd_bkg_sampled))
-    else:
-        dfs_prd_bkg = dfs_prd_bkg_orig
-
-    df_mc_dummy_dka = pd.read_parquet(cfg["inputs"]["dummy_corr_bkg"])
-    if cfg["fit_configs"]["shift_bkg_templ"]:
-        df_mc_dummy_dka["fM"] = df_mc_dummy_dka["fM"] + cfg["fit_configs"]["shift_bkg_templ"]
+            df_mc_dummy_dka["fM"] = df_mc_dummy_dka["fM"] + cfg["fit_configs"]["shift_bkg_templ"]
 
     # define output file
     outdir = cfg["outputs"]["directory"]
@@ -256,11 +268,12 @@ def fit(config_file): # pylint: disable=too-many-locals,too-many-statements, too
                 else:
                     label_bkg_pdf.insert(i_bkg, "Correlated backgrounds")
 
-        data_hdl_dummy_dka = DataHandler(df_mc_dummy_dka, var_name="fM",
-                                         limits=cfg["fit_configs"]["pt_int"]["mass_limits"],
-                                         nbins=cfg["plot_style"]["pt_int"]["n_bins"])
-        bkg_funcs.insert(len(dfs_prd_bkg), "kde_grid")
-        label_bkg_pdf.insert(len(dfs_prd_bkg), r"$\mathrm{B^0\rightarrow D^-K^+}$")        
+        if cfg["inputs"]["dummy_corr_bkg"] is not None:
+            data_hdl_dummy_dka = DataHandler(df_mc_dummy_dka, var_name="fM",
+                                             limits=cfg["fit_configs"]["pt_int"]["mass_limits"],
+                                             nbins=cfg["plot_style"]["pt_int"]["n_bins"])
+            bkg_funcs.insert(len(dfs_prd_bkg), "kde_grid")
+            label_bkg_pdf.insert(len(dfs_prd_bkg), label_BtoDK)        
 
         fitter_ptint = F2MassFitter(data_hdl,
                                     cfg["fit_configs"]["pt_int"]["signal_funcs"],
@@ -285,11 +298,12 @@ def fit(config_file): # pylint: disable=too-many-locals,too-many-statements, too
                     data_hdl_prd_bkg.get_norm() * bkg["br_pdg"] / bkg["br_sim"] / denom
                 )
 
-        fitter_ptint.set_background_kde(len(dfs_prd_bkg), data_hdl_dummy_dka)
-        fitter_ptint.fix_bkg_frac_to_signal_pdf(
-            len(dfs_prd_bkg), 0,
-            cfg['fit_configs']['frac_dummy_to_sgn']
-        )
+        if cfg["inputs"]["dummy_corr_bkg"] is not None:
+            fitter_ptint.set_background_kde(len(dfs_prd_bkg), data_hdl_dummy_dka)
+            fitter_ptint.fix_bkg_frac_to_signal_pdf(
+                len(dfs_prd_bkg), 0,
+                cfg['fit_configs']['frac_dummy_to_sgn']
+            )
 
         fitter_ptint.set_signal_initpar(0, "sigma", 0.05, limits=[0.03, 0.06])
         fitter_ptint.set_particle_mass(0, pdg_id=pdg_id)
@@ -377,49 +391,48 @@ def fit(config_file): # pylint: disable=too-many-locals,too-many-statements, too
 
         bkg_funcs = cfg["fit_configs"]["bkg_funcs"][ipt]
         label_bkg_pdf = ["Comb. bkg"]
-        data_hdls_prd_bkg = []
+        data_hdls_prd_bkg, fracs_pt, dfs_prd_bkg_pt, dfs_prd_bkg_sampled_pt = [], [], [], []
         dfs_prd_bkg_orig_pt = [df.query(f"{pt_min} < fPt < {pt_max}") for df in dfs_prd_bkg_orig]
-        fracs_pt = []
-        for bkg, df_prd_bkg_orig_pt in zip(correlated_bkgs, dfs_prd_bkg_orig_pt):
-            fracs_pt.append(len(df_prd_bkg_orig_pt) * bkg["br_pdg"] / bkg["br_sim"] / den_norm)
-        sum_fracs = sum(fracs_pt)
-        fracs_pt_norm = [frac / sum_fracs for frac in fracs_pt]
+        if cfg["fit_configs"]["pt_int"]["use_bkg_templ"]:
+            for bkg, df_prd_bkg_orig_pt in zip(correlated_bkgs, dfs_prd_bkg_orig_pt):
+                fracs_pt.append(len(df_prd_bkg_orig_pt) * bkg["br_pdg"] / bkg["br_sim"] / den_norm)
+            sum_fracs = sum(fracs_pt)
+            fracs_pt_norm = [frac / sum_fracs for frac in fracs_pt]
 
-        dfs_prd_bkg_pt = []
-        dfs_prd_bkg_sampled_pt = []
-        if cfg["fit_configs"]["bkg_templ_opt"][ipt] == 1:
-            lengths = [len(df_bkg) for df_bkg in dfs_prd_bkg_orig_pt]
-            min_positive_lenght = min([l for l in lengths if l > 0])
-            sample_fracs = [frac * min_positive_lenght / length / max(fracs_pt_norm) for frac, length in zip(fracs_pt_norm, lengths) if length > 0]
-            for frac, length, df_bkg in zip(fracs_pt_norm, lengths, dfs_prd_bkg_orig_pt):
-                if length > 0:
-                    sample_frac = frac * min_positive_lenght / length / max(fracs_pt_norm) / max(sample_fracs)
-                    if sample_frac == 1.:
-                        dfs_prd_bkg_sampled_pt.append(df_bkg)
-                    else:
-                        dfs_prd_bkg_sampled_pt.append(
-                            df_bkg.sample(frac=sample_frac, random_state=42))
+            if cfg["fit_configs"]["bkg_templ_opt"][ipt] == 1:
+                lengths = [len(df_bkg) for df_bkg in dfs_prd_bkg_orig_pt]
+                min_positive_lenght = min([l for l in lengths if l > 0])
+                sample_fracs = [frac * min_positive_lenght / length / max(fracs_pt_norm) for frac, length in zip(fracs_pt_norm, lengths) if length > 0]
+                for frac, length, df_bkg in zip(fracs_pt_norm, lengths, dfs_prd_bkg_orig_pt):
+                    if length > 0:
+                        sample_frac = frac * min_positive_lenght / length / max(fracs_pt_norm) / max(sample_fracs)
+                        if sample_frac == 1.:
+                            dfs_prd_bkg_sampled_pt.append(df_bkg)
+                        else:
+                            dfs_prd_bkg_sampled_pt.append(
+                                df_bkg.sample(frac=sample_frac, random_state=42))
 
-            dfs_prd_bkg_pt.append(pd.concat(dfs_prd_bkg_sampled_pt))
-        else:
-            dfs_prd_bkg_pt = dfs_prd_bkg_orig_pt
-
-        for i_bkg, (bkg, df_prd_bkg) in enumerate(zip(correlated_bkgs, dfs_prd_bkg_pt)):
-            data_hdls_prd_bkg.append(DataHandler(df_prd_bkg, var_name="fM",
-                                                    limits=cfg["fit_configs"]["pt_int"]["mass_limits"],
-                                                    nbins=cfg["plot_style"]["pt_int"]["n_bins"]))
-            bkg_funcs.insert(i_bkg, "kde_grid")
-            if cfg["fit_configs"]["bkg_templ_opt"][ipt] == 0:
-                label_bkg_pdf.insert(i_bkg, bkg["name"])
+                dfs_prd_bkg_pt.append(pd.concat(dfs_prd_bkg_sampled_pt))
             else:
-                label_bkg_pdf.insert(i_bkg, "Correlated backgrounds")                   
+                dfs_prd_bkg_pt = dfs_prd_bkg_orig_pt
 
-        df_mc_dummy_dka_pt = df_mc_dummy_dka.query(f"{pt_min} < fPt < {pt_max}")
-        data_hdl_dummy_dka_pt = DataHandler(df_mc_dummy_dka_pt, var_name="fM",
-                                         limits=cfg["fit_configs"]["pt_int"]["mass_limits"],
-                                         nbins=cfg["plot_style"]["pt_int"]["n_bins"])
-        bkg_funcs.insert(len(dfs_prd_bkg_pt), "kde_grid")
-        label_bkg_pdf.insert(len(dfs_prd_bkg_pt), r"$\mathrm{B^0\rightarrow D^-K^+}$")        
+            for i_bkg, (bkg, df_prd_bkg) in enumerate(zip(correlated_bkgs, dfs_prd_bkg_pt)):
+                data_hdls_prd_bkg.append(DataHandler(df_prd_bkg, var_name="fM",
+                                                        limits=cfg["fit_configs"]["pt_int"]["mass_limits"],
+                                                        nbins=cfg["plot_style"]["pt_int"]["n_bins"]))
+                bkg_funcs.insert(i_bkg, "kde_grid")
+                if cfg["fit_configs"]["bkg_templ_opt"][ipt] == 0:
+                    label_bkg_pdf.insert(i_bkg, bkg["name"])
+                else:
+                    label_bkg_pdf.insert(i_bkg, "Correlated backgrounds")                   
+
+        if cfg["inputs"]["dummy_corr_bkg"] is not None:
+            df_mc_dummy_dka_pt = df_mc_dummy_dka.query(f"{pt_min} < fPt < {pt_max}")
+            data_hdl_dummy_dka_pt = DataHandler(df_mc_dummy_dka_pt, var_name="fM",
+                                            limits=cfg["fit_configs"]["pt_int"]["mass_limits"],
+                                            nbins=cfg["plot_style"]["pt_int"]["n_bins"])
+            bkg_funcs.insert(len(dfs_prd_bkg_pt), "kde_grid")
+            label_bkg_pdf.insert(len(dfs_prd_bkg_pt), label_BtoDK)        
 
         fitter_pt = F2MassFitter(data_hdl,
                                  cfg["fit_configs"]["signal_funcs"][ipt],
@@ -444,11 +457,12 @@ def fit(config_file): # pylint: disable=too-many-locals,too-many-statements, too
                     data_hdl_prd_bkg.get_norm() * bkg["br_pdg"] / bkg["br_sim"] / denom
                 )
 
-        fitter_pt.set_background_kde(len(dfs_prd_bkg_pt), data_hdl_dummy_dka_pt)
-        fitter_pt.fix_bkg_frac_to_signal_pdf(
-            len(dfs_prd_bkg_pt), 0,
-            cfg['fit_configs']['frac_dummy_to_sgn']
-        )
+        if cfg["inputs"]["dummy_corr_bkg"] is not None:
+            fitter_pt.set_background_kde(len(dfs_prd_bkg_pt), data_hdl_dummy_dka_pt)
+            fitter_pt.fix_bkg_frac_to_signal_pdf(
+                len(dfs_prd_bkg_pt), 0,
+                cfg['fit_configs']['frac_dummy_to_sgn']
+            )
         
         if not fix_means[ipt]:
             fitter_pt.set_particle_mass(0, pdg_id=pdg_id, limits=[5., 5.56])

@@ -1,0 +1,19 @@
+particle: 'B0ToDsPi'
+
+reco_file_names: [
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/24_02_25/LHC24i_3_4_BsToDsPi_pT_0_2_ModelApplied.parquet.gzip,
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/24_02_25/LHC24i_3_4_BsToDsPi_pT_2_6_ModelApplied.parquet.gzip,
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/24_02_25/LHC24i_3_4_BsToDsPi_pT_6_14_ModelApplied.parquet.gzip,
+       /home/fcatalan/Desktop/Analyses/Bs_Run3/ML/application/24_02_25/LHC24i_3_4_BsToDsPi_pT_14_100_ModelApplied.parquet.gzip
+      ] # List of parquet files with the ML score
+
+gen:
+  file_names: ['~/Desktop/Analyses/Bs_Run3/local_workflow_output/LHC24i_3_4_merged/trigger_sel/AnalysisResults.root']
+  sparse_name: 'hf-task-bs-reduced/hPtYGenSig'
+  sparse_name_acc: 'hf-task-bs-reduced/hPtYWithProngsInAccepanceGenSig'
+  pt_axis: 0
+
+cutset_file_name: 'config/cutset.yaml'
+eff_frac: 1.
+
+output_file_name: '~/Desktop/Analyses/Bs_Run3/local_workflow_output/LHC24i_3_4_merged/ml_sel/efficiency_test.root'

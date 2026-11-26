@@ -12,7 +12,7 @@
 #include "Pythia8/Pythia.h"
 
 //__________________________________________________________________________________________________
-void simulateBtoDKa(int pdgB = 511, int nDecays = 1000000, int seed = 42) {
+void simulateBtoDKa(int pdgB = 511, int nDecays = 1000000, int seed = 42, float ptMin = 1.0, float ptMax = 23.5) {
 
   gROOT->SetBatch(true);
 
@@ -28,8 +28,16 @@ void simulateBtoDKa(int pdgB = 511, int nDecays = 1000000, int seed = 42) {
   pythia.readString("421:onMode = off");
   pythia.readString("431:onMode = off");
   pythia.readString("4122:onMode = off");
-  pythia.readString("511:onIfMatch = -411 321");
-  pythia.readString("411:onIfMatch = 211 -321 211");
+  pythia.readString("333:onMode = off");
+  pythia.readString("511:onIfMatch = 411 321");
+  pythia.readString("411:onIfMatch = 211 321 211");
+  pythia.readString("521:onIfMatch = 421 321");
+  pythia.readString("421:onIfMatch = 321 211");
+  pythia.readString("531:onIfMatch = 431 321");
+  pythia.readString("431:onIfMatch = 333 211");
+  pythia.readString("333:onIfMatch = 321 321");
+  pythia.readString("5122:onIfMatch = 4122 321");
+  pythia.readString("4122:onIfMatch = 2212 321 211");
   pythia.readString("Tune:pp = 14");
   pythia.readString("Random:setSeed = on");
   pythia.readString(Form("Random:seed %d", seed));
@@ -44,12 +52,12 @@ void simulateBtoDKa(int pdgB = 511, int nDecays = 1000000, int seed = 42) {
     {5122, 4122}
   };
 
-  TFile* fonllFile = TFile::Open("simulations/b_to_dka/fonll.root");
+  TFile* fonllFile = TFile::Open("/home/fcatalan/Desktop/Repos/b_analysis/simulations/b_to_dka/fonll.root");
   TH1D* hFonll = (TH1D*)fonllFile->Get("h_fonll");
   hFonll->SetDirectory(0);
   fonllFile->Close();
 
-  TFile* massFile = TFile::Open("fit/outputs/dummy_template_DKa/B0_mass23_24_full_dataset.root");
+  TFile* massFile = TFile::Open("/home/fcatalan/Desktop/Repos/b_analysis/simulations/b_to_dka/B0_mass23_24_full_dataset.root");
   TH1D* hWidth = (TH1D*)massFile->Get("h_sigmas");
   hWidth->SetDirectory(0);
   massFile->Close();
@@ -104,7 +112,7 @@ void simulateBtoDKa(int pdgB = 511, int nDecays = 1000000, int seed = 42) {
       vector<int> mothers = pythia.event[iPart].motherList();
       bool fromD = false;
       for (auto iMother : mothers) {
-        if (std::abs(pythia.event[iMother].id()) == pdgC[pdgB]) {
+        if (std::abs(pythia.event[iMother].id()) == pdgC[pdgB] || std::abs(pythia.event[iMother].id()) == 333) {
           fromD = true;
           break;
         }
@@ -115,13 +123,14 @@ void simulateBtoDKa(int pdgB = 511, int nDecays = 1000000, int seed = 42) {
         pVecKa = ROOT::Math::PxPyPzMVector(pythia.event[iPart].px(), pythia.event[iPart].py(), pythia.event[iPart].pz(), massPi); // we assume it to be a pion as in the analysis
         pVecKaCorr = ROOT::Math::PxPyPzMVector(pythia.event[iPart].px(), pythia.event[iPart].py(), pythia.event[iPart].pz(), TDatabasePDG::Instance()->GetParticle(absPdg)->Mass());
       }
-      if ((absPdg == 321 || absPdg == 211) && pythia.event[iPart].pT() < 1.0) {
+      // emulate the pT cut on bachelor track applied in the trigger
+      if ((absPdg == 321 || absPdg == 211) && !fromD && pythia.event[iPart].pT() < 1.0) {
         selected = false;
       }
     }
     ROOT::Math::PxPyPzMVector pVecB = pVecC + pVecKa;
     ROOT::Math::PxPyPzMVector pVecBcorr = pVecC + pVecKaCorr;
-    if (pVecB.Pt() > 23.5 || pVecB.Pt() < 1.0) continue;
+    if (pVecB.Pt() > ptMax || pVecB.Pt() < ptMin) continue;
     massBSmeared = gRandom->Gaus(pVecB.M(), hWidth->GetBinContent(hWidth->FindBin(pVecB.Pt())));
     massBCorrSmeared = gRandom->Gaus(pVecBcorr.M(), hWidth->GetBinContent(hWidth->FindBin(pVecB.Pt())));
     tree->Fill(pVecB.M(), massBSmeared, pVecBcorr.M(), massBCorrSmeared, pVecBcorr.Pt(), pVecKaCorr.Pt(), selected);

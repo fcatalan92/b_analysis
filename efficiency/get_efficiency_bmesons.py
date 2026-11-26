@@ -90,14 +90,13 @@ def draw_efficiency_figure(particle, h_eff, h_eff_trigger, h_acc, out_file_name_
     # Add the text
     decay_channel = ''
     if particle == "Bplus":
-        decay_channel = 'B^{+}#rightarrow#bar{D}^{#font[122]{0}}#pi^{+}\
-            #rightarrow #pi^{#font[122]{-}}K^{+}#pi^{+}'
+        decay_channel = 'B^{+}#rightarrow#bar{D}^{#font[122]{0}}#pi^{+}#rightarrow #pi^{#font[122]{-}}K^{+}#pi^{+}' 
     if particle == "B0":
-        decay_channel = 'B^{0}#rightarrow D^{#font[122]{-}}#pi^{+}\
-            #rightarrow #pi^{#font[122]{-}}K^{+}#pi^{#font[122]{-}}#pi^{+}'
+        decay_channel = 'B^{0}#rightarrow D^{#font[122]{-}}#pi^{+}#rightarrow #pi^{#font[122]{-}}K^{+}#pi^{#font[122]{-}}#pi^{+}'
     if particle == "Bs":
-        decayChannel = 'B^{0}_{s}#rightarrow D^{#font[122]{-}}_{s}#pi^{+}\
-            #rightarrow K^{#font[122]{-}}K^{+}#pi^{#font[122]{-}}#pi^{+}'
+        decay_channel = 'B^{0}_{s}#rightarrow D^{#font[122]{-}}_{s}#pi^{+}#rightarrow K^{#font[122]{-}}K^{+}#pi^{#font[122]{-}}#pi^{+}'
+    if particle == "B0ToDsPi":
+        decay_channel = 'B^{0}#rightarrow D^{#font[122]{-}}_{s}#pi^{+}#rightarrow K^{#font[122]{-}}K^{+}#pi^{#font[122]{-}}#pi^{+}'
 
     text_decay = ROOT.TLatex(0.51, 0.36, decay_channel)
     text_decay.SetNDC()
@@ -155,6 +154,10 @@ def compute_efficiency(config_file_name): # pylint: disable=too-many-statements
     n_pt_bins = len(pt_mins)
     pt_lims.append(pt_maxs[-1])
 
+    flag_mc_match_rec_value = 1
+    if particle == "B0ToDsPi":
+        flag_mc_match_rec_value = 4
+
     h_reco_integrated = ROOT.TH1F(
         'h_reco_integrated', ';#it{p}_{T} (GeV/#it{c});Reconstructed',
         n_pt_bins, np.asarray(pt_lims, 'd')
@@ -170,6 +173,23 @@ def compute_efficiency(config_file_name): # pylint: disable=too-many-statements
     h_gen_in_acc_integrated = ROOT.TH1F(
         'h_gen_in_acc_integrated', ';#it{p}_{T} (GeV/#it{c});Generated in acceptance',
         n_pt_bins, np.asarray(pt_lims, 'd')
+    )
+
+    h_reco_pt_int = ROOT.TH1F(
+        'h_reco_pt_int', ';#it{p}_{T} (GeV/#it{c});Reconstructed',
+        1, np.asarray(list([pt_lims[0], pt_lims[-1]]), 'd')
+    )
+    h_reco_trigger_pt_int = ROOT.TH1F(
+        'h_reco_trigger_pt_int', ';#it{p}_{T} (GeV/#it{c});Reconstructed before BDT',
+        1, np.asarray(list([pt_lims[0], pt_lims[-1]]), 'd')
+    )
+    h_gen_pt_int = ROOT.TH1F(
+        'h_gen_pt_int', ';#it{p}_{T} (GeV/#it{c});Generated',
+        1, np.asarray(list([pt_lims[0], pt_lims[-1]]), 'd')
+    )
+    h_gen_in_acc_pt_int = ROOT.TH1F(
+        'h_gen_in_acc_pt_int', ';#it{p}_{T} (GeV/#it{c});Generated in acceptance',
+        1, np.asarray(list([pt_lims[0], pt_lims[-1]]), 'd')
     )
 
     # Get the generated and reconstructed particles
@@ -198,7 +218,7 @@ def compute_efficiency(config_file_name): # pylint: disable=too-many-statements
     for i_pt, (pt_min, pt_max) in enumerate(zip(pt_mins, pt_maxs)):
 
         # Apply the cuts on the reconstructed particles
-        require_signal = "(fFlagMcMatchRec == -1 or fFlagMcMatchRec == 1)"
+        require_signal = f"abs(fFlagMcMatchRec) == {flag_mc_match_rec_value}"
         df_reco = pd.concat(
             [read_parquet_in_batches(parquet, f"{pt_min} < fPt < {pt_max} and {require_signal}")
              for parquet in config['reco_file_names']])
@@ -239,6 +259,26 @@ def compute_efficiency(config_file_name): # pylint: disable=too-many-statements
         h_gen_in_acc_integrated.SetBinContent(i_pt+1, n_gen_in_acc)
         h_gen_in_acc_integrated.SetBinError(i_pt+1, n_gen_in_acc_unc.value)
 
+    # Get the number of generated and reconstructed particles pt integrated
+    n_reco_unc_tot, n_reco_trigger_unc_tot, n_gen_unc_tot, n_gen_in_acc_unc_tot = (ctypes.c_double() for _ in range(4))
+    n_reco_trigger_tot = h_reco_trigger.IntegralAndError(
+        h_reco_trigger.FindBin(pt_lims[0]), h_reco_trigger.FindBin(pt_lims[-1])-1, n_reco_trigger_unc_tot
+    )
+    n_reco_tot = h_reco.IntegralAndError(h_reco.FindBin(pt_lims[0]), h_reco.FindBin(pt_lims[-1])-1, n_reco_unc_tot)
+    n_gen_tot = h_gen.IntegralAndError(h_gen.FindBin(pt_lims[0]), h_gen.FindBin(pt_lims[-1])-1, n_gen_unc_tot)
+    n_gen_in_acc_tot = h_gen_in_acc.IntegralAndError(
+        h_gen_in_acc.FindBin(pt_lims[0]), h_gen_in_acc.FindBin(pt_lims[-1])-1, n_gen_in_acc_unc_tot
+    )
+
+    h_reco_pt_int.SetBinContent(1, n_reco_tot)
+    h_reco_pt_int.SetBinError(1, n_reco_unc_tot.value)
+    h_reco_trigger_pt_int.SetBinContent(1, n_reco_trigger_tot)
+    h_reco_trigger_pt_int.SetBinError(1, n_reco_trigger_unc_tot.value)
+    h_gen_pt_int.SetBinContent(1, n_gen_tot)
+    h_gen_pt_int.SetBinError(1, n_gen_unc_tot.value)
+    h_gen_in_acc_pt_int.SetBinContent(1, n_gen_in_acc_tot)
+    h_gen_in_acc_pt_int.SetBinError(1, n_gen_in_acc_unc_tot.value)
+
     # Compute the efficiency and acceptance in the given pt ranges
     h_eff = evaluate_efficiency_from_histos(h_gen_integrated, h_reco_integrated)
     h_eff.SetName('h_eff')
@@ -259,13 +299,26 @@ def compute_efficiency(config_file_name): # pylint: disable=too-many-statements
     h_acc_fine_bins = evaluate_efficiency_from_histos(h_gen, h_gen_in_acc)
     h_acc_fine_bins.SetName('h_acc_fine_bins')
 
+    # Compute the efficiency and acceptance in the full pt range
+    h_eff_pt_int = evaluate_efficiency_from_histos(h_gen_pt_int, h_reco_pt_int)
+    h_eff_pt_int.SetName('h_eff_pt_int')
+
+    h_eff_trigger_pt_int = evaluate_efficiency_from_histos(h_gen_pt_int, h_reco_trigger_pt_int)
+    h_eff_trigger_pt_int.SetName('h_eff_trigger_pt_int')
+
+    h_acc_pt_int = evaluate_efficiency_from_histos(h_gen_pt_int, h_gen_in_acc_pt_int)
+    h_acc_pt_int.SetName('h_acc_pt_int')
+
     out_file = ROOT.TFile(config['output_file_name'], 'recreate')
     h_eff.Write()
     h_eff_fine_bins.Write()
+    h_eff_pt_int.Write()
     h_eff_trigger.Write()
     h_eff_trigger_fine_bins.Write()
+    h_eff_trigger_pt_int.Write()
     h_acc.Write()
     h_acc_fine_bins.Write()
+    h_acc_pt_int.Write()
     h_gen.Write()
     h_reco.Write()
     h_reco_trigger.Write()
@@ -274,10 +327,16 @@ def compute_efficiency(config_file_name): # pylint: disable=too-many-statements
     h_gen_in_acc_integrated.Write()
     h_reco_integrated.Write()
     h_reco_trigger_integrated.Write()
+    h_gen_pt_int.Write()
+    h_gen_in_acc_pt_int.Write()
+    h_reco_pt_int.Write()
+    h_reco_trigger_pt_int.Write()
     out_file.Close()
 
     out_file_name_pdf = config['output_file_name'].replace('.root', '.pdf')
     draw_efficiency_figure(particle, h_eff, h_eff_trigger, h_acc, out_file_name_pdf)
+    out_file_name_pdf_pt_int = config['output_file_name'].replace('.root', '_pt_int.pdf')
+    draw_efficiency_figure(particle, h_eff_pt_int, h_eff_trigger_pt_int, h_acc_pt_int, out_file_name_pdf_pt_int)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Arguments')
